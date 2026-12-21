@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Maranatha.Api/Maranatha.Api.csproj" />
+    <Project Path="src/Maranatha.Domain/Maranatha.Domain.csproj" />
+    <Project Path="src/Maranatha.Infrastructure/Maranatha.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Maranatha.Api.Tests/Maranatha.Api.Tests.csproj" />
+  </Folder>
+</Solution>

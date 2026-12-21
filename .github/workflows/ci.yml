@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: build & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - run: dotnet restore
+
+      # Code warnings fail the build; NuGet audit warnings (NU19xx) only warn, so a
+      # new advisory against a transitive package can't block every PR overnight.
+      - name: Build
+        run: dotnet build --no-restore -c Release -warnaserror -warnnotaserror:NU1901,NU1902,NU1903,NU1904
+
+      # The tests host the real app on a real SQLite file.
+      - name: Test
+        run: dotnet test --no-build --configuration Release
+
+      # A model change without its migration would build and pass here, then fail
+      # at the first start. This catches it in the PR.
+      - name: Migrations are up to date
+        run: |
+          dotnet tool restore
+          dotnet dotnet-ef migrations has-pending-model-changes \
+            -p src/Maranatha.Infrastructure -s src/Maranatha.Api --no-build --configuration Release
