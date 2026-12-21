@@ -1,0 +1,109 @@
+# A published GitHub Release (tag vX.Y.Z on a commit already on main) deploys prod: it builds
+# that tag, attaches the package to the release, and sends it to the Plesk server
+# (deploy/plesk/README.md). Pre-releases and drafts deploy nothing.
+name: Release
+
+on:
+  release:
+    # `released`, not `published`: it fires for a new full release AND for a pre-release
+    # promoted to one, and never for pre-releases or drafts.
+    types: [released]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build release package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write       # build attestation
+      attestations: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tag and that its commit is on main
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::release tag '$TAG' is not vX.Y.Z"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+            || { echo "::error::$TAG ($GITHUB_SHA) is not on main: only reviewed code is released"; exit 1; }
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: |
+          dotnet publish src/Maranatha.Api -c Release -r linux-x64 --self-contained -o out/app
+          mkdir -p out/app/deploy
+          cp deploy/plesk/app.js deploy/plesk/deploy.sh out/app/deploy/
+
+      - name: Smoke test through the launcher
+        run: deploy/plesk/smoke-test.sh out/app
+
+      - name: Package
+        run: tar -czf maranatha-api-linux-x64.tgz -C out/app .
+
+      - name: Attest the build
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: maranatha-api-linux-x64.tgz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-package
+          path: maranatha-api-linux-x64.tgz
+          retention-days: 7
+
+  attach:
+    name: attach to the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # only this job can write, and it runs no project code
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-package
+
+      - name: Attach (never replaces a file already on the release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" maranatha-api-linux-x64.tgz -R "$GITHUB_REPOSITORY"
+
+  deploy:
+    name: deploy prod
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: prod
+      url: https://api.maranathatm.ro
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: deploy/plesk
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-package
+
+      - name: Deploy
+        env:
+          PLESK_DEPLOY_KEY: ${{ secrets.PLESK_DEPLOY_KEY }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: deploy/plesk/ci-deploy.sh prod "$TAG" maranatha-api-linux-x64.tgz

@@ -5,8 +5,10 @@ API for the website of **Biserica Adventistă de Ziua a Șaptea Maranatha Timiș
 offers, then built here and in [`maranatha-web`](https://github.com/Maranatha-TM/maranatha-web).
 
 - **Stack:** .NET 10 (ASP.NET Core minimal APIs) · SQLite · EF Core 10 · xUnit
-- **Hosting (planned):** the Adventist conference's Plesk server, in the church's subscription,
-  as Speranța's API is ([speranta-api/deploy/plesk](https://github.com/speranta-tm/speranta-api/tree/main/deploy/plesk)).
+- **Hosting:** the Adventist conference's Plesk server, in the church's subscription, stage and
+  prod. Merge to `main` deploys stage (https://api-stage.maranathatm.ro); a GitHub Release `vX.Y.Z`
+  deploys prod (https://api.maranathatm.ro). How it works and how to operate it:
+  [deploy/plesk/README.md](deploy/plesk/README.md).
 
 ## Running it
 
@@ -56,4 +58,5 @@ src/Maranatha.Domain          entities and enums. No EF, no web.
 src/Maranatha.Infrastructure  DbContext, migrations, SQLite helpers.
 src/Maranatha.Api             host and endpoints.
 tests/Maranatha.Api.Tests     integration tests.
+deploy/plesk                 the launcher, deploy scripts and how the server is set up.
 ```
