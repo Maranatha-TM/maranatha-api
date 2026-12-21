@@ -1,0 +1,34 @@
+#!/bin/bash
+# The CI deploy key's forced command (in ~/.ssh/authorized_keys on the Plesk server; see
+# deploy/plesk/README.md). It allows exactly two commands:
+#
+#   upload <prod|stage> <id>     the release tarball on stdin
+#   activate <prod|stage> <id>   unpack it and run its deploy/deploy.sh
+set -euo pipefail
+
+read -r verb env_name id extra <<< "${SSH_ORIGINAL_COMMAND:-}" || true
+if [[ ! "$verb" =~ ^(upload|activate)$ || ! "$env_name" =~ ^(prod|stage)$ \
+      || ! "$id" =~ ^[A-Za-z0-9._-]{1,64}$ || -n "${extra:-}" ]]; then
+  echo "refused: ${SSH_ORIGINAL_COMMAND:-<interactive>}" >&2
+  exit 2
+fi
+
+base="${HOME%/}/maranatha-api/$env_name"
+incoming="$base/incoming/$id.tgz"
+
+case "$verb" in
+  upload)
+    mkdir -p "$base/incoming"
+    cat > "$incoming.part"
+    mv "$incoming.part" "$incoming"
+    ;;
+  activate)
+    [ -f "$incoming" ] || { echo "nothing uploaded as $id" >&2; exit 1; }
+    release="$base/releases/$id"
+    rm -rf "$release"
+    mkdir -p "$release"
+    tar -xzf "$incoming" -C "$release"
+    rm -f "$incoming"
+    exec bash "$release/deploy/deploy.sh" "$env_name" "$id"
+    ;;
+esac

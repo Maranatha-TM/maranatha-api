@@ -41,3 +41,64 @@ jobs:
           dotnet tool restore
           dotnet dotnet-ef migrations has-pending-model-changes \
             -p src/Maranatha.Infrastructure -s src/Maranatha.Api --no-build --configuration Release
+
+  # What the Plesk server runs (deploy/plesk/README.md): self-contained for linux-x64, so the
+  # server needs no .NET installed, plus the launcher and deploy script in deploy/.
+  publish:
+    name: publish (linux-x64)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        run: |
+          dotnet publish src/Maranatha.Api -c Release -r linux-x64 --self-contained -o out/app
+          mkdir -p out/app/deploy
+          cp deploy/plesk/app.js deploy/plesk/deploy.sh out/app/deploy/
+
+      # The release started the way Plesk starts it: Node.js runs the launcher, the launcher
+      # starts the API, the API migrates an empty database, and /health answers through it.
+      - name: Smoke test through the launcher
+        run: deploy/plesk/smoke-test.sh out/app
+
+      - name: Package
+        run: tar -czf maranatha-api-linux-x64.tgz -C out/app .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maranatha-api-linux-x64
+          path: maranatha-api-linux-x64.tgz
+          retention-days: 14
+          if-no-files-found: error
+
+  # Every push to main goes live on stage. Prod moves only on a GitHub Release (release.yml).
+  deploy-stage:
+    name: deploy stage
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-and-test, publish]
+    runs-on: ubuntu-latest
+    environment:
+      name: stage
+      url: https://api-stage.maranathatm.ro
+    concurrency:
+      group: deploy-stage
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: deploy/plesk
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: maranatha-api-linux-x64
+
+      - name: Deploy
+        env:
+          PLESK_DEPLOY_KEY: ${{ secrets.PLESK_DEPLOY_KEY }}
+        run: deploy/plesk/ci-deploy.sh stage "main-${GITHUB_SHA::12}" maranatha-api-linux-x64.tgz
