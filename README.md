@@ -26,7 +26,7 @@ in Development.
 |---|---|
 | `ConnectionStrings:Sqlite` | required, e.g. `Data Source=/path/maranatha.db` |
 | `Database:BackupPath` | where a copy of the database goes before each migration (default `App_Data/backups`) |
-| `Cors:Origins` | browser origins allowed to call the API |
+| `Cors:Origins`, `Cors:OriginSuffixes` | browser origins allowed to call the API: exact, and by host suffix (the site's PR previews, `.maranatha-web.pages.dev`) |
 
 ## Database
 

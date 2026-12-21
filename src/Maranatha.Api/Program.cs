@@ -1,3 +1,4 @@
+using Maranatha.Api.Setup;
 using Maranatha.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -18,8 +19,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
 });
 
-var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
-builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+// Exact origins, plus suffixes for the site's PR previews (Setup/CorsSetup.cs).
+builder.Services.AddMaranathaCors(builder.Configuration);
 
 var app = builder.Build();
 
@@ -29,7 +30,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseForwardedHeaders();
-app.UseCors();
+app.UseCors(CorsSetup.PolicyName);
 
 app.MapGet("/", () => Results.Ok(new { service = "maranatha-api", status = "ok", health = "/health" }));
 
