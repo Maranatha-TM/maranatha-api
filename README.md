@@ -17,8 +17,9 @@ dotnet run --project src/Maranatha.Api   # http://localhost:5282
 ```
 
 The database is a SQLite file, `src/Maranatha.Api/App_Data/maranatha.db` in Development, created
-and migrated on the first start. `GET /health` round-trips it; OpenAPI is at `/openapi/v1.json`
-in Development.
+and migrated on the first start. `GET /health` round-trips it. The API's docs are at `/docs`
+(locally and on stage: https://api-stage.maranathatm.ro/docs), its OpenAPI document at
+`/openapi/v1.json`.
 
 ## Configuration
 
@@ -27,6 +28,23 @@ in Development.
 | `ConnectionStrings:Sqlite` | required, e.g. `Data Source=/path/maranatha.db` |
 | `Database:BackupPath` | where a copy of the database goes before each migration (default `App_Data/backups`) |
 | `Cors:Origins`, `Cors:OriginSuffixes` | browser origins allowed to call the API: exact, and by host suffix (the site's PR previews, `.maranatha-web.pages.dev`) |
+| `OpenApi:Public` | `true` serves `/openapi/v1.json` and `/docs` outside Development (stage sets it; prod doesn't) |
+
+## The contract with the site
+
+[`openapi/v1.json`](openapi/v1.json) is the API's OpenAPI document, committed. `maranatha-web`
+generates its TypeScript types and client from it (`bun run api:types` there), so it is the one
+description of every endpoint, parameter and response the site relies on.
+
+- **It is kept current by the tests.** `OpenApiContractTests` compares it with what the API serves;
+  when they differ it rewrites the file and fails. Change an endpoint, run `dotnet test`, commit the
+  new `openapi/v1.json`: the PR's diff then shows the contract change. CI fails a PR that forgot.
+- **Every endpoint says what it returns.** Use `TypedResults` (`Results<Ok<T>, NotFound>` as the
+  lambda's return type when there is more than one outcome), never an untyped `Results.Ok(...)`:
+  a test refuses an endpoint whose success response has no schema.
+- Non-nullable properties are `required` in the schema and nullable ones allow `null`
+  (`Setup/OpenApiSetup.cs`), so the site's types match what the JSON really carries.
+- Give endpoints a `.WithTags("…")` per area and a `.WithSummary("…")`: both show on `/docs`.
 
 ## Database
 
