@@ -29,17 +29,39 @@ public static class OpenApiSetup
 
             o.AddSchemaTransformer((schema, context, _) =>
             {
-                // Every non-nullable property is required, so the generated TypeScript says
-                // `title: string`, not `title?: string`. Nullable ones stay optional and say null.
+                // Non-nullable properties are required and nullable ones optional, so the generated
+                // TypeScript says `title: string` and `coverUrl?: string | null`. (.NET alone marks
+                // every constructor parameter required, nullable or not: a request would then have
+                // to send every field.)
                 if (context.JsonPropertyInfo is null && schema.Properties is { Count: > 0 })
                 {
                     foreach (var property in context.JsonTypeInfo.Properties)
                     {
-                        if (!property.IsGetNullable && schema.Properties.ContainsKey(property.Name))
+                        if (!schema.Properties.ContainsKey(property.Name))
+                        {
+                            continue;
+                        }
+
+                        if (property.IsGetNullable)
+                        {
+                            schema.Required?.Remove(property.Name);
+                        }
+                        else
                         {
                             (schema.Required ??= new HashSet<string>()).Add(property.Name);
                         }
                     }
+                }
+
+                // The web defaults also READ numbers written as strings, and say so ("integer" or
+                // "string" plus a pattern). The API always writes numbers: document that, or the
+                // site gets `total: number | string`.
+                if (schema.Type is { } type
+                    && (type & (JsonSchemaType.Integer | JsonSchemaType.Number)) != 0
+                    && (type & JsonSchemaType.String) != 0)
+                {
+                    schema.Type = type & ~JsonSchemaType.String;
+                    schema.Pattern = null;
                 }
                 return Task.CompletedTask;
             });
