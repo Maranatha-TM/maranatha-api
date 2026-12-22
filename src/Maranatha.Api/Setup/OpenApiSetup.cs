@@ -44,6 +44,19 @@ public static class OpenApiSetup
                     }
                 }
 
+                // A nullable use of an enum puts null into the shared enum itself, so every use, nullable
+                // or not, would read `… | null`. The nullable uses already say null where they are.
+                if (schema.Enum is { Count: > 0 } values)
+                {
+                    for (var i = values.Count - 1; i >= 0; i--)
+                    {
+                        if (values[i] is null || values[i]!.GetValueKind() == System.Text.Json.JsonValueKind.Null)
+                        {
+                            values.RemoveAt(i);
+                        }
+                    }
+                }
+
                 // The web defaults also READ numbers written as strings, and say so ("integer" or
                 // "string" plus a pattern). The API always writes numbers: document that, or the
                 // site gets `total: number | string`.
