@@ -9,7 +9,7 @@
     "/": {
       "get": {
         "tags": [
-          "Maranatha.Api"
+          "Service"
         ],
         "summary": "What answers here, and where its health check is.",
         "responses": {
@@ -52,7 +52,7 @@
   },
   "tags": [
     {
-      "name": "Maranatha.Api"
+      "name": "Service"
     }
   ]
 }
