@@ -44,9 +44,12 @@ and migrated on the first start. `GET /health` round-trips it. The API's docs ar
   sends the link. Sign-in is Identity's bearer tokens (`/auth/login`, `/auth/refresh`,
   `/auth/manage/info` to change the password); `/auth/register` is replaced by `/auth/signup`.
 - **Administrator** is the built-in role: it can do everything, including managing accounts and
-  roles. The first administrators come from `Bootstrap:Admins` in the server's `api.env` (created
-  with that password if missing; an existing account only gets the role). Nobody removes their own
-  administrator role or account, and the last administrator can't be removed.
+  roles. The first administrators come from `Bootstrap:Admins` in the server's `api.env`, and only
+  while there is **no administrator at all**: created with that password if missing; an existing
+  account gets the role only if its email is verified (never a sign-up: anyone could have signed up
+  with that address first). After that, administrators are made in the admin, and a restart changes
+  nothing. Nobody removes their own administrator role or account, and the last administrator can't
+  be removed.
 - **Roles** are made by administrators: a name, a description, and a set of permissions; a role
   with none is a label (Membru, Prezbiter). An account can have several.
 - **Permissions** are a catalog in code (`Maranatha.Domain/Permissions.cs`), because each is enforced
@@ -55,6 +58,10 @@ and migrated on the first start. `GET /health` round-trips it. The API's docs ar
   tells the site what the signed-in account may edit.
 - **Checked on every request** against the database (`Setup/Access.cs`), never from the token: giving
   or taking a role or a permission applies at once, and a deleted account is signed out at once.
+- **A password change ends every session opened before it** (the token's security stamp must still be
+  the account's), whether they changed it or an administrator reset it: the site signs in again with
+  the new password. It also ends any open invitation link. Two-factor sign-in isn't offered
+  (`/auth/manage/2fa` answers 404).
 - **Sections** are the pages permissions apply to now (a department, the pastor, the committee):
   anyone reads them, `section.edit` edits one's page (HTML kept to safe tags, `Setup/Html.cs`),
   administrators create, rename, order and delete them.

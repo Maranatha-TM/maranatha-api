@@ -140,6 +140,11 @@ public static class AdminUserEndpoints
             var result = await users.HasPasswordAsync(user)
                 ? await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), req.Password)
                 : await users.AddPasswordAsync(user, req.Password);
+            if (result.Errors.Any(e => e.Code == "SameAsTemporary"))
+            {
+                return Problems.Field("password", "Alegeți altă parolă temporară decât cea de acum.");
+            }
+
             if (!result.Succeeded)
             {
                 return Problems.Identity(result);

@@ -89,6 +89,36 @@ public sealed class AccountSafetyTests : IClassFixture<MaranathaAppFactory>
     }
 
     [Fact]
+    public async Task A_session_from_before_a_reset_cannot_change_the_password_or_edit()
+    {
+        var admin = await _app.AdminAsync();
+        var section = await Read<SectionPage>(await admin.PostAsJsonAsync("/admin/sections", new { name = "Sesiune veche" }, Json));
+        var editors = await Read<RoleDto>(await admin.PostAsJsonAsync("/admin/roles",
+            new { name = $"Editori {Guid.NewGuid():N}", permissions = new[] { new { permission = "section.edit", sectionId = (int?)null } } }, Json));
+        var email = NewEmail();
+        var created = await Read<UserCreated>(await admin.PostAsJsonAsync("/admin/users",
+            new { email, password = "temporar1", roleIds = new[] { editors.Id } }, Json));
+        var stolen = await _app.SignInAsync(email, "temporar1");
+
+        await admin.PostAsJsonAsync($"/admin/users/{created.User.Id}/password", new { password = "dupa-reset" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stolen.GetAsync("/auth/manage/info")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await stolen.PostAsJsonAsync("/auth/manage/info", new { oldPassword = "dupa-reset", newPassword = "al-hotului" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await stolen.PutAsJsonAsync($"/sections/{section.Id}", new { summary = "x", bodyHtml = "<p>x</p>" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Two_factor_sign_in_is_not_offered()
+    {
+        var admin = await _app.AdminAsync();
+        var (client, _, _) = await MemberAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/auth/manage/2fa", new { enable = true })).StatusCode);
+    }
+
+    [Fact]
     public async Task The_temporary_password_cannot_become_the_permanent_one()
     {
         var admin = await _app.AdminAsync();

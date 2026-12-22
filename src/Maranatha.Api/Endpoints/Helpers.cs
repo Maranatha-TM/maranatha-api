@@ -57,11 +57,19 @@ internal static class Accounts
         }
     }
 
-    /// <summary>Lifts a lockout from wrong attempts, so a new password works at once.</summary>
+    /// <summary>
+    /// After an administrator's reset or an accepted link: lifts a lockout from wrong attempts and
+    /// turns two-factor sign-in off, so the new password alone signs in. (Two-factor isn't offered;
+    /// this keeps it that way whatever an earlier session did.)
+    /// </summary>
     public static async Task UnlockAsync(UserManager<AppUser> users, AppUser user)
     {
         Check(await users.SetLockoutEndDateAsync(user, null));
         Check(await users.ResetAccessFailedCountAsync(user));
+        if (await users.GetTwoFactorEnabledAsync(user))
+        {
+            Check(await users.SetTwoFactorEnabledAsync(user, false));
+        }
     }
 
     /// <summary>Each account's roles, Administrator first, then by name.</summary>

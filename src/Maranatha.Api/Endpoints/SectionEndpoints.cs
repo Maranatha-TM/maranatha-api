@@ -31,7 +31,7 @@ public static class SectionEndpoints
                 : TypedResults.NotFound())
             .WithSummary("One section's page.");
 
-        sections.MapPut("/{id:int}", async Task<Results<Ok<SectionPage>, NotFound, ForbidHttpResult, ValidationProblem>> (
+        sections.MapPut("/{id:int}", async Task<Results<Ok<SectionPage>, NotFound, UnauthorizedHttpResult, ForbidHttpResult, ValidationProblem>> (
             int id, [FromBody] SaveSectionContentRequest req, ClaimsPrincipal principal, Access access,
             MaranathaDbContext db, TimeProvider clock, CancellationToken ct) =>
         {
@@ -41,7 +41,14 @@ public static class SectionEndpoints
                 return TypedResults.NotFound();
             }
 
-            if (!await access.CanAsync(principal, Permissions.SectionEdit, id, ct))
+            // A session that no longer counts (password changed, account deleted) is asked to sign in
+            // again; a valid one without the permission is refused.
+            if (await access.ForAsync(principal, ct) is not { } a)
+            {
+                return TypedResults.Unauthorized();
+            }
+
+            if (!a.Can(Permissions.SectionEdit, id))
             {
                 return TypedResults.Forbid();
             }

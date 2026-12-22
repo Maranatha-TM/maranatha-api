@@ -48,28 +48,42 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Identity's /register is replaced by /auth/signup (a name, Romanian messages). Middleware rather
-// than an endpoint filter: body binding runs before a filter, and a malformed body would get a 400
-// that reveals the route.
-app.Use((context, next) =>
+// Identity's /register is replaced by /auth/signup (a name, Romanian messages), and its two-factor
+// endpoint is not offered: nothing uses it, and turned on from a stolen session (or by a stranger who
+// signed up with someone's email) it would lock the owner out for good. The rest of /auth/manage
+// (changing the password) checks the token's security stamp like every other signed-in route, so a
+// session opened before a password reset can't use it. Middleware rather than an endpoint filter:
+// body binding runs before a filter, and a malformed body would get a 400 that reveals the route.
+app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/auth/register", StringComparison.OrdinalIgnoreCase))
+    var path = context.Request.Path;
+    if (path.StartsWithSegments("/auth/register", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/auth/manage/2fa", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
-        return Task.CompletedTask;
+        return;
     }
 
-    return next(context);
+    if (path.StartsWithSegments("/auth/manage", StringComparison.OrdinalIgnoreCase)
+        && context.User.Identity?.IsAuthenticated == true
+        && await context.RequestServices.GetRequiredService<Access>().ForAsync(context.User, context.RequestAborted) is null)
+    {
+        context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+
+    await next(context);
 });
 
 // /auth: Identity's /login, /refresh, /manage/info (change password), and our /signup.
 var auth = app.MapGroup("/auth").RequireRateLimiting(RateLimitSetup.AuthPolicy).WithTags("Auth");
 auth.MapIdentityApi<AppUser>().Add(endpoint =>
 {
-    // Not offered: /register (above), and the email-confirmation links (nothing is emailed yet).
+    // Not offered: /register and /manage/2fa (above), and the email-confirmation links (nothing is
+    // emailed yet).
     if (endpoint is RouteEndpointBuilder { RoutePattern.RawText: { } route }
         && (route.EndsWith("register", StringComparison.Ordinal) || route.EndsWith("confirmEmail", StringComparison.Ordinal)
-            || route.EndsWith("resendConfirmationEmail", StringComparison.Ordinal)))
+            || route.EndsWith("resendConfirmationEmail", StringComparison.Ordinal) || route.EndsWith("2fa", StringComparison.Ordinal)))
     {
         endpoint.Metadata.Add(new ExcludeFromDescriptionAttribute());
     }

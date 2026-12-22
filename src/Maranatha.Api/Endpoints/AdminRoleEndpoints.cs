@@ -103,7 +103,7 @@ public static class AdminRoleEndpoints
                 return Problems.Field("id", "Rolul Administrator nu se poate șterge.");
             }
 
-            await roles.DeleteAsync(role);
+            Accounts.Check(await roles.DeleteAsync(role));
             return TypedResults.NoContent();
         })
             .WithSummary("Delete a role. The accounts that had it keep their other roles.");
