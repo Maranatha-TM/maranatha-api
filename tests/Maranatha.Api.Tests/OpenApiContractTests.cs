@@ -65,6 +65,15 @@ public sealed class OpenApiContractTests : IClassFixture<MaranathaAppFactory>
             + ".Produces<T>()) so the site's generated types know the shape:\n  " + string.Join("\n  ", untyped));
     }
 
+    [Fact]
+    public async Task The_docs_page_is_served_where_the_document_is()
+    {
+        var response = await _app.CreateClient().GetAsync("/docs");
+
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("text/html", response.Content.Headers.ContentType?.MediaType);
+    }
+
     private static string Normalize(string json) => json.Replace("\r\n", "\n").TrimEnd() + "\n";
 
     /// <summary>openapi/v1.json at the repository root (found from the test's bin folder).</summary>
