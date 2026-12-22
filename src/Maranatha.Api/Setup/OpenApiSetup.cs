@@ -29,24 +29,15 @@ public static class OpenApiSetup
 
             o.AddSchemaTransformer((schema, context, _) =>
             {
-                // Non-nullable properties are required and nullable ones optional, so the generated
-                // TypeScript says `title: string` and `coverUrl?: string | null`. (.NET alone marks
-                // every constructor parameter required, nullable or not: a request would then have
-                // to send every field.)
+                // Every property is required: the API always writes it, null or not, and requests
+                // send every field too. So the generated TypeScript says `title: string` and
+                // `coverUrl: string | null`, never `title?: …`. (.NET already does this for
+                // constructor parameters; this covers the rest.)
                 if (context.JsonPropertyInfo is null && schema.Properties is { Count: > 0 })
                 {
                     foreach (var property in context.JsonTypeInfo.Properties)
                     {
-                        if (!schema.Properties.ContainsKey(property.Name))
-                        {
-                            continue;
-                        }
-
-                        if (property.IsGetNullable)
-                        {
-                            schema.Required?.Remove(property.Name);
-                        }
-                        else
+                        if (schema.Properties.ContainsKey(property.Name))
                         {
                             (schema.Required ??= new HashSet<string>()).Add(property.Name);
                         }
