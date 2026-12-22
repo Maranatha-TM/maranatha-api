@@ -118,6 +118,15 @@ public sealed class AccountSafetyTests : IClassFixture<MaranathaAppFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync("/auth/manage/2fa", new { enable = true })).StatusCode);
     }
 
+    [Theory]
+    [InlineData("/auth/forgotPassword")]
+    [InlineData("/auth/resetPassword")]
+    public async Task What_needs_email_is_not_offered_yet(string path)
+    {
+        var response = await _app.CreateClient().PostAsJsonAsync(path, new { email = AdminEmail, resetCode = "x", newPassword = "y" });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
     [Fact]
     public async Task The_temporary_password_cannot_become_the_permanent_one()
     {

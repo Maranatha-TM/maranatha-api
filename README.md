@@ -42,7 +42,10 @@ and migrated on the first start. `GET /health` round-trips it. The API's docs ar
   or without one, and the answer carries an **invitation link** (`{Site:Url}/cont/activare?token=…`,
   7 days, one use, a new link ends the old) for them to choose it. Nothing is emailed yet: the admin
   sends the link. Sign-in is Identity's bearer tokens (`/auth/login`, `/auth/refresh`,
-  `/auth/manage/info` to change the password); `/auth/register` is replaced by `/auth/signup`.
+  `/auth/manage/info` to change the password; not the email, which needs confirmation by email).
+  `/auth/register` is replaced by `/auth/signup`; `/auth/forgotPassword` and `/auth/resetPassword`
+  answer 404 until there is email: an administrator resets a forgotten password (a temporary one, or
+  a new link).
 - **Administrator** is the built-in role: it can do everything, including managing accounts and
   roles. The first administrators come from `Bootstrap:Admins` in the server's `api.env`, and only
   while there is **no administrator at all**: created with that password if missing; an existing

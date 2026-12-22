@@ -48,8 +48,9 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Identity's /register is replaced by /auth/signup (a name, Romanian messages), and its two-factor
-// endpoint is not offered: nothing uses it, and turned on from a stolen session (or by a stranger who
+// Identity's /register is replaced by /auth/signup (a name, Romanian messages); /forgotPassword and
+// /resetPassword need email, which doesn't exist yet (an administrator resets a password meanwhile);
+// and its two-factor endpoint is not offered: nothing uses it, and turned on from a stolen session (or by a stranger who
 // signed up with someone's email) it would lock the owner out for good. The rest of /auth/manage
 // (changing the password) checks the token's security stamp like every other signed-in route, so a
 // session opened before a password reset can't use it. Middleware rather than an endpoint filter:
@@ -58,7 +59,9 @@ app.Use(async (context, next) =>
 {
     var path = context.Request.Path;
     if (path.StartsWithSegments("/auth/register", StringComparison.OrdinalIgnoreCase)
-        || path.StartsWithSegments("/auth/manage/2fa", StringComparison.OrdinalIgnoreCase))
+        || path.StartsWithSegments("/auth/manage/2fa", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/auth/forgotPassword", StringComparison.OrdinalIgnoreCase)
+        || path.StartsWithSegments("/auth/resetPassword", StringComparison.OrdinalIgnoreCase))
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         return;
@@ -79,11 +82,11 @@ app.Use(async (context, next) =>
 var auth = app.MapGroup("/auth").RequireRateLimiting(RateLimitSetup.AuthPolicy).WithTags("Auth");
 auth.MapIdentityApi<AppUser>().Add(endpoint =>
 {
-    // Not offered: /register and /manage/2fa (above), and the email-confirmation links (nothing is
-    // emailed yet).
+    // Not offered (above): /register, /manage/2fa, and everything that needs email, which doesn't
+    // exist yet: the confirmation links and the forgotten-password pair.
+    string[] hidden = ["register", "confirmEmail", "resendConfirmationEmail", "2fa", "forgotPassword", "resetPassword"];
     if (endpoint is RouteEndpointBuilder { RoutePattern.RawText: { } route }
-        && (route.EndsWith("register", StringComparison.Ordinal) || route.EndsWith("confirmEmail", StringComparison.Ordinal)
-            || route.EndsWith("resendConfirmationEmail", StringComparison.Ordinal) || route.EndsWith("2fa", StringComparison.Ordinal)))
+        && hidden.Any(h => route.EndsWith(h, StringComparison.Ordinal)))
     {
         endpoint.Metadata.Add(new ExcludeFromDescriptionAttribute());
     }
