@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Maranatha.Infrastructure.Migrations
 {
     [DbContext(typeof(MaranathaDbContext))]
-    [Migration("20261222145505_Initial")]
+    [Migration("20261222150631_Initial")]
     partial class Initial
     {
         /// <inheritdoc />
@@ -93,6 +93,11 @@ namespace Maranatha.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("expires_at");
+
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("security_stamp");
 
                     b.Property<string>("TokenHash")
                         .IsRequired()

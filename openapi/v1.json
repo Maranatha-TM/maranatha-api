@@ -2007,6 +2007,7 @@
           "id",
           "email",
           "displayName",
+          "emailVerified",
           "isAdmin",
           "state",
           "roles",
@@ -2026,6 +2027,9 @@
               "null",
               "string"
             ]
+          },
+          "emailVerified": {
+            "type": "boolean"
           },
           "isAdmin": {
             "type": "boolean"

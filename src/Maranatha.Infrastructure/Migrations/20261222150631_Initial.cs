@@ -131,6 +131,7 @@ namespace Maranatha.Infrastructure.Migrations
                         .Annotation("Sqlite:Autoincrement", true),
                     user_id = table.Column<Guid>(type: "TEXT", nullable: false),
                     token_hash = table.Column<string>(type: "TEXT", maxLength: 64, nullable: false),
+                    security_stamp = table.Column<string>(type: "TEXT", nullable: false),
                     created_by_user_id = table.Column<Guid>(type: "TEXT", nullable: true),
                     created_at = table.Column<string>(type: "TEXT", nullable: false),
                     expires_at = table.Column<string>(type: "TEXT", nullable: false),
