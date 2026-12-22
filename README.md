@@ -44,7 +44,8 @@ description of every endpoint, parameter and response the site relies on.
   a test refuses an endpoint whose success response has no schema.
 - Non-nullable properties are `required` in the schema and nullable ones allow `null`
   (`Setup/OpenApiSetup.cs`), so the site's types match what the JSON really carries.
-- Give endpoints a `.WithTags("…")` per area and a `.WithSummary("…")`: both show on `/docs`.
+- Give every endpoint a `.WithTags("…")` for its area (on its group when there is one) and a
+  `.WithSummary("…")`: `/docs` groups by the tags and shows the summaries.
 
 ## Database
 

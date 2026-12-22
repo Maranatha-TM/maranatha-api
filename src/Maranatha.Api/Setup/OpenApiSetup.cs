@@ -81,7 +81,7 @@ public static class OpenApiSetup
             || app.Configuration.GetValue<bool>("OpenApi:Public"))
         {
             app.MapOpenApi();
-            app.MapScalarApiReference("/docs", o => o.WithTitle("Maranatha API"));
+            app.MapScalarApiReference("/docs", o => o.WithTitle("Maranatha API").ForceDarkMode().HideDarkModeToggle());
         }
         return app;
     }

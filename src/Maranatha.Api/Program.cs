@@ -32,6 +32,7 @@ app.UseForwardedHeaders();
 app.UseCors(CorsSetup.PolicyName);
 
 app.MapGet("/", () => TypedResults.Ok(new ServiceInfo("maranatha-api", "ok", "/health")))
+    .WithTags("Service")
     .WithSummary("What answers here, and where its health check is.");
 
 // Round-trips the database, so green means the API can actually serve.
