@@ -36,6 +36,12 @@ public class AccountInvite
 
     public required string TokenHash { get; set; }
 
+    /// <summary>
+    /// The account's security stamp when the link was made. Identity changes it on every password
+    /// change, by any route, so a link stops working once a password is set some other way.
+    /// </summary>
+    public required string SecurityStamp { get; set; }
+
     public Guid? CreatedByUserId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }

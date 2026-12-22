@@ -24,6 +24,9 @@ public sealed class MaranathaAppFactory : WebApplicationFactory<Program>
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "maranatha-test", Guid.NewGuid().ToString("N"));
 
+    /// <summary>False: start with no administrator (the bootstrap tests).</summary>
+    public bool WithBootstrapAdmin { get; init; } = true;
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
@@ -32,9 +35,12 @@ public sealed class MaranathaAppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Cors:Origins:0", "https://maranathatm.ro");
         builder.UseSetting("Cors:OriginSuffixes:0", ".maranatha-web.pages.dev");
         builder.UseSetting("Site:Url", "https://site.test");
-        builder.UseSetting("Bootstrap:Admins:0:Email", AdminEmail);
-        builder.UseSetting("Bootstrap:Admins:0:Password", AdminPassword);
-        builder.UseSetting("Bootstrap:Admins:0:DisplayName", "Sebastian");
+        if (WithBootstrapAdmin)
+        {
+            builder.UseSetting("Bootstrap:Admins:0:Email", AdminEmail);
+            builder.UseSetting("Bootstrap:Admins:0:Password", AdminPassword);
+            builder.UseSetting("Bootstrap:Admins:0:DisplayName", "Sebastian");
+        }
         builder.UseSetting("RateLimits:GlobalPermitsPerMinute", "1000000");
         builder.UseSetting("RateLimits:AuthPermitsPerMinute", "1000000");
     }

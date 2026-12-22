@@ -32,10 +32,13 @@ public enum AccountState
 
 public sealed record UpdateAccountRequest(string? DisplayName);
 
-/// <summary>An account in the admin's list.</summary>
+/// <summary>
+/// An account in the admin's list. <c>EmailVerified</c> is false for a sign-up (nothing is checked
+/// yet): before giving such an account a role, make sure it is the person you think.
+/// </summary>
 public sealed record UserRow(
-    Guid Id, string Email, string? DisplayName, bool IsAdmin, AccountState State, IReadOnlyList<RoleRef> Roles,
-    DateTimeOffset CreatedAt);
+    Guid Id, string Email, string? DisplayName, bool EmailVerified, bool IsAdmin, AccountState State,
+    IReadOnlyList<RoleRef> Roles, DateTimeOffset CreatedAt);
 
 /// <summary>
 /// A new account with its roles. With a <c>Password</c>, that is a temporary one: they sign in

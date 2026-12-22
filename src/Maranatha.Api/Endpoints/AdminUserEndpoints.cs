@@ -56,12 +56,12 @@ public static class AdminUserEndpoints
             if (withPassword)
             {
                 user.TemporaryPasswordHash = user.PasswordHash;
-                await users.UpdateAsync(user);
+                Accounts.Check(await users.UpdateAsync(user));
             }
 
             if (roles.Count > 0)
             {
-                await users.AddToRolesAsync(user, roles);
+                Accounts.Check(await users.AddToRolesAsync(user, roles));
             }
 
             var invite = withPassword ? null : await invites.CreateAsync(user.Id, principal.UserId(), ct);
@@ -85,16 +85,9 @@ public static class AdminUserEndpoints
             var wanted = await RoleNamesAsync(db, req.RoleIds, v, ct);
             var current = await users.GetRolesAsync(user);
 
-            if (current.Contains(AppRoles.Admin) && !wanted.Contains(AppRoles.Admin))
+            if (current.Contains(AppRoles.Admin) && !wanted.Contains(AppRoles.Admin) && id == principal.UserId())
             {
-                if (id == principal.UserId())
-                {
-                    v.Add("roleIds", "Nu vă puteți scoate singur din administratori.");
-                }
-                else if (await Accounts.AdminCountAsync(db, ct) <= 1)
-                {
-                    v.Add("roleIds", "Trebuie să rămână cel puțin un administrator.");
-                }
+                v.Add("roleIds", "Nu vă puteți scoate singur din administratori.");
             }
 
             if (!v.IsValid)
@@ -102,21 +95,30 @@ public static class AdminUserEndpoints
                 return v.Problem();
             }
 
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             user.DisplayName = name;
-            await users.UpdateAsync(user);
+            Accounts.Check(await users.UpdateAsync(user));
 
             var remove = current.Except(wanted).ToList();
             var add = wanted.Except(current).ToList();
             if (remove.Count > 0)
             {
-                await users.RemoveFromRolesAsync(user, remove);
+                Accounts.Check(await users.RemoveFromRolesAsync(user, remove));
             }
 
             if (add.Count > 0)
             {
-                await users.AddToRolesAsync(user, add);
+                Accounts.Check(await users.AddToRolesAsync(user, add));
             }
 
+            // Counted after the change and inside the transaction: two administrators demoting each
+            // other at the same moment can't leave none.
+            if (await Accounts.AdminCountAsync(db, ct) == 0)
+            {
+                return Problems.Field("roleIds", "Trebuie să rămână cel puțin un administrator.");
+            }
+
+            await tx.CommitAsync(ct);
             return TypedResults.Ok((await ListAsync(db, null, id, ct)).Single());
         })
             .WithSummary("Set an account's name and its whole set of roles. Making someone an administrator is giving them that role.");
@@ -143,8 +145,10 @@ public static class AdminUserEndpoints
                 return Problems.Identity(result);
             }
 
+            // The new password changed the security stamp: their open sessions and links end here.
             user.TemporaryPasswordHash = user.PasswordHash;
-            await users.UpdateAsync(user);
+            Accounts.Check(await users.UpdateAsync(user));
+            await Accounts.UnlockAsync(users, user);
             return TypedResults.NoContent();
         })
             .WithSummary("Give someone a temporary password (they forgot theirs); the site asks them to change it.");
@@ -157,7 +161,7 @@ public static class AdminUserEndpoints
             .WithSummary("A new link for them to choose a password (the previous link stops working). Also how a forgotten password is reset.");
 
         admin.MapDelete("/users/{id:guid}", async Task<Results<NoContent, NotFound, ValidationProblem>> (
-            Guid id, UserManager<AppUser> users, ClaimsPrincipal principal) =>
+            Guid id, UserManager<AppUser> users, MaranathaDbContext db, ClaimsPrincipal principal, CancellationToken ct) =>
         {
             if (id == principal.UserId())
             {
@@ -170,7 +174,14 @@ public static class AdminUserEndpoints
                 return TypedResults.NotFound();
             }
 
-            await users.DeleteAsync(user);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            Accounts.Check(await users.DeleteAsync(user));
+            if (await Accounts.AdminCountAsync(db, ct) == 0)
+            {
+                return Problems.Field("id", "Trebuie să rămână cel puțin un administrator.");
+            }
+
+            await tx.CommitAsync(ct);
             return TypedResults.NoContent();
         })
             .WithSummary("Delete an account (not your own). Its sign-in stops working at once.");
@@ -204,7 +215,7 @@ public static class AdminUserEndpoints
             var state = u.PasswordHash is null ? AccountState.Invited
                 : u.HasTemporaryPassword ? AccountState.TemporaryPassword
                 : AccountState.Active;
-            return new UserRow(u.Id, u.Email!, u.DisplayName, r.Any(x => x.Name == AppRoles.Admin), state, r, u.CreatedAt);
+            return new UserRow(u.Id, u.Email!, u.DisplayName, u.EmailConfirmed, r.Any(x => x.Name == AppRoles.Admin), state, r, u.CreatedAt);
         }).ToList();
     }
 

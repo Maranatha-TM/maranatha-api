@@ -130,7 +130,8 @@ public static class AccountEndpoints
 
             user.DisplayName = name ?? user.DisplayName;
             user.EmailConfirmed = true;
-            await users.UpdateAsync(user);
+            Accounts.Check(await users.UpdateAsync(user));
+            await Accounts.UnlockAsync(users, user);
             invite.UsedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             return TypedResults.NoContent();

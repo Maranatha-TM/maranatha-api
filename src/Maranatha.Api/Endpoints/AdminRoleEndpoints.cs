@@ -132,6 +132,12 @@ public static class AdminRoleEndpoints
         for (var i = 0; i < asked.Count; i++)
         {
             var g = asked[i];
+            if (g is null)
+            {
+                v.Add($"permissions[{i}]", "Permisiunea lipsește.");
+                continue;
+            }
+
             var info = Permissions.Find(g.Permission);
             if (info is null)
             {

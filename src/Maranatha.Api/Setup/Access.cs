@@ -1,7 +1,9 @@
 using System.Security.Claims;
 using Maranatha.Infrastructure;
 using Maranatha.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Maranatha.Api.Setup;
 
@@ -19,14 +21,16 @@ public sealed record UserAccess(Guid UserId, bool IsAdmin, IReadOnlyList<Grant> 
 /// <summary>
 /// Reads an account's roles and permissions from the database, once per request. Never from the
 /// bearer token: a token lives an hour, and taking a role away (or giving one) has to apply at
-/// once, not when the token is next refreshed.
+/// once, not when the token is next refreshed. The token's security stamp must also still be the
+/// account's: a password change (theirs, or a reset by an administrator) ends every token issued
+/// before it, so a stolen session doesn't outlive the reset.
 /// </summary>
-public sealed class Access(MaranathaDbContext db)
+public sealed class Access(MaranathaDbContext db, IOptions<IdentityOptions> identity)
 {
     private UserAccess? _current;
     private bool _loaded;
 
-    /// <summary>Null when nobody is signed in, or the account no longer exists.</summary>
+    /// <summary>Null when nobody is signed in, the account no longer exists, or its password changed since the token.</summary>
     public async Task<UserAccess?> ForAsync(ClaimsPrincipal principal, CancellationToken ct = default)
     {
         if (_loaded)
@@ -35,8 +39,14 @@ public sealed class Access(MaranathaDbContext db)
         }
 
         _loaded = true;
-        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
-            || !await db.Users.AnyAsync(u => u.Id == userId, ct))
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier), out var userId))
+        {
+            return null;
+        }
+
+        var tokenStamp = principal.FindFirstValue(identity.Value.ClaimsIdentity.SecurityStampClaimType);
+        var stamp = await db.Users.Where(u => u.Id == userId).Select(u => u.SecurityStamp).SingleOrDefaultAsync(ct);
+        if (stamp is null || tokenStamp != stamp)
         {
             return null;
         }

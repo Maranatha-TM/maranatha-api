@@ -1,6 +1,7 @@
 using Maranatha.Infrastructure;
 using Maranatha.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
 
 namespace Maranatha.Api.Setup;
 
@@ -11,8 +12,6 @@ namespace Maranatha.Api.Setup;
 /// </summary>
 public static class IdentitySetup
 {
-    public const string AdminPolicy = "admin";
-
     /// <summary>The only password rule: at least this many characters, of any kind.</summary>
     public const int MinPasswordLength = 6;
 
@@ -36,8 +35,9 @@ public static class IdentitySetup
 
     public static IServiceCollection AddMaranathaIdentity(this IServiceCollection services)
     {
-        services.AddAuthorizationBuilder()
-            .AddPolicy(AdminPolicy, p => p.RequireRole(AppRoles.Admin));
+        // Who is an administrator is read from the database on every request (Access), never
+        // from the token's role claims: there is deliberately no role-based policy here.
+        services.AddAuthorization();
 
         services
             .AddIdentityApiEndpoints<AppUser>(options =>
@@ -56,10 +56,29 @@ public static class IdentitySetup
                 options.Lockout.MaxFailedAccessAttempts = 10;
             })
             .AddRoles<AppRole>()
+            .AddPasswordValidator<NotTheTemporaryPassword>()
             .AddEntityFrameworkStores<MaranathaDbContext>();
 
         services.AddScoped<Access>();
         return services;
+    }
+
+    /// <summary>
+    /// The password an administrator set as temporary can't become the permanent one: choosing it
+    /// again would clear "must change password" while the admin still knows it.
+    /// </summary>
+    public sealed class NotTheTemporaryPassword : IPasswordValidator<AppUser>
+    {
+        public Task<IdentityResult> ValidateAsync(UserManager<AppUser> manager, AppUser user, string? password) =>
+            Task.FromResult(password is not null && user.HasTemporaryPassword
+                && manager.PasswordHasher.VerifyHashedPassword(user, user.TemporaryPasswordHash!, password)
+                    != PasswordVerificationResult.Failed
+                ? IdentityResult.Failed(new IdentityError
+                {
+                    Code = "SameAsTemporary",
+                    Description = "Alegeți o parolă nouă, nu cea temporară.",
+                })
+                : IdentityResult.Success);
     }
 
     /// <summary>Identity's messages for a refused password, in Romanian.</summary>

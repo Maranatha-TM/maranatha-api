@@ -12,7 +12,7 @@ namespace Maranatha.Api.Setup;
 /// the admin copies the link and sends it however they like. The site's page for it is
 /// <see cref="SitePath"/>, under <c>Site:Url</c>.
 /// </summary>
-public sealed class Invites(MaranathaDbContext db, TimeProvider clock, IConfiguration configuration)
+public sealed class Invites(MaranathaDbContext db, TimeProvider clock, IConfiguration configuration, ILogger<Invites> logger)
 {
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
 
@@ -29,10 +29,12 @@ public sealed class Invites(MaranathaDbContext db, TimeProvider clock, IConfigur
         var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
             .TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var expires = now + Lifetime;
+        var stamp = await db.Users.Where(u => u.Id == userId).Select(u => u.SecurityStamp).SingleAsync(ct);
         db.AccountInvites.Add(new AccountInvite
         {
             UserId = userId,
             TokenHash = Hash(token),
+            SecurityStamp = stamp ?? "",
             CreatedByUserId = createdBy,
             CreatedAt = now,
             ExpiresAt = expires,
@@ -40,15 +42,29 @@ public sealed class Invites(MaranathaDbContext db, TimeProvider clock, IConfigur
         await db.SaveChangesAsync(ct);
 
         var site = (configuration["Site:Url"] ?? "").TrimEnd('/');
+        if (site.Length == 0)
+        {
+            logger.LogWarning("Site:Url is not configured: the invitation link has no address. See README.md.");
+        }
+
         return new InviteLink($"{site}{SitePath}?token={token}", expires);
     }
 
-    /// <summary>The link's invitation while it can still be used: not used, not expired, not replaced.</summary>
+    /// <summary>
+    /// The link's invitation while it can still be used: not used, not expired, not replaced, and no
+    /// password set since it was made.
+    /// </summary>
     public async Task<AccountInvite?> FindOpenAsync(string token, CancellationToken ct)
     {
         var hash = Hash(token);
         var invite = await db.AccountInvites.FirstOrDefaultAsync(i => i.TokenHash == hash, ct);
-        return invite is not null && invite.IsOpen(clock.GetUtcNow()) ? invite : null;
+        if (invite is null || !invite.IsOpen(clock.GetUtcNow()))
+        {
+            return null;
+        }
+
+        var stamp = await db.Users.Where(u => u.Id == invite.UserId).Select(u => u.SecurityStamp).SingleOrDefaultAsync(ct);
+        return stamp == invite.SecurityStamp ? invite : null;
     }
 
     public static string Hash(string token) =>

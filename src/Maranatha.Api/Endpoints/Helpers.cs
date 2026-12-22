@@ -44,6 +44,26 @@ internal static class Problems
 
 internal static class Accounts
 {
+    /// <summary>
+    /// For Identity calls that only fail on a bug or a race (the row changed underneath: a
+    /// concurrency failure). Throwing makes it a 500, so an endpoint never answers success for a
+    /// change that didn't happen.
+    /// </summary>
+    public static void Check(IdentityResult result)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException("Identity refused: " + string.Join("; ", result.Errors.Select(e => $"{e.Code}: {e.Description}")));
+        }
+    }
+
+    /// <summary>Lifts a lockout from wrong attempts, so a new password works at once.</summary>
+    public static async Task UnlockAsync(UserManager<AppUser> users, AppUser user)
+    {
+        Check(await users.SetLockoutEndDateAsync(user, null));
+        Check(await users.ResetAccessFailedCountAsync(user));
+    }
+
     /// <summary>Each account's roles, Administrator first, then by name.</summary>
     public static async Task<Dictionary<Guid, IReadOnlyList<RoleRef>>> RolesOfAsync(
         MaranathaDbContext db, IReadOnlyCollection<Guid> userIds, CancellationToken ct)

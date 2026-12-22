@@ -17,13 +17,15 @@ public sealed class BootstrapAdmin
 public static class StartupTasks
 {
     /// <summary>
-    /// Creates the built-in Administrator role, then makes sure everyone in <c>Bootstrap:Admins</c>
-    /// is an administrator. That is how the first accounts exist: written by the server's
-    /// configuration, which only someone with access to the server can change.
+    /// Creates the built-in Administrator role, then, while there is no administrator at all, makes
+    /// the accounts in <c>Bootstrap:Admins</c> administrators. That is how the first ones exist:
+    /// written by the server's configuration, which only someone with access to the server can
+    /// change. From then on administrators are made in the admin, and a restart changes nothing:
+    /// removing or deleting one of these accounts stays done.
     ///
-    /// - An existing account gets the role if it lacks it; its password is left alone, so it can
-    ///   be changed afterwards and a restart doesn't undo that.
     /// - A missing account is created with the configured password (skipped, and logged, without one).
+    /// - An existing account gets the role only if its email is verified. Sign-up is open and
+    ///   checks nothing, so a stranger could otherwise sign up with a configured address first.
     /// </summary>
     public static async Task RunAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
     {
@@ -34,17 +36,28 @@ public static class StartupTasks
         var roles = sp.GetRequiredService<RoleManager<AppRole>>();
         if (!await roles.RoleExistsAsync(AppRoles.Admin))
         {
-            await roles.CreateAsync(new AppRole
+            var created = await roles.CreateAsync(new AppRole
             {
                 Name = AppRoles.Admin,
                 Description = "Poate face orice, inclusiv să administreze conturile și rolurile.",
                 IsSystem = true,
                 CreatedAt = now,
             });
+            if (!created.Succeeded)
+            {
+                throw new InvalidOperationException("The Administrator role could not be created: "
+                    + string.Join("; ", created.Errors.Select(e => e.Description)));
+            }
         }
 
         var users = sp.GetRequiredService<UserManager<AppUser>>();
-        foreach (var entry in configuration.GetSection("Bootstrap:Admins").Get<BootstrapAdmin[]>() ?? [])
+        var entries = configuration.GetSection("Bootstrap:Admins").Get<BootstrapAdmin[]>() ?? [];
+        if (entries.Length == 0 || (await users.GetUsersInRoleAsync(AppRoles.Admin)).Count > 0)
+        {
+            return;
+        }
+
+        foreach (var entry in entries)
         {
             if (string.IsNullOrWhiteSpace(entry.Email))
             {
@@ -79,11 +92,23 @@ public static class StartupTasks
 
                 logger.LogInformation("Created bootstrap admin {Email}.", email);
             }
-
-            if (!await users.IsInRoleAsync(user, AppRoles.Admin))
+            else if (!user.EmailConfirmed)
             {
-                await users.AddToRoleAsync(user, AppRoles.Admin);
+                logger.LogError(
+                    "Bootstrap admin {Email} matches an account whose email is not verified (a sign-up): NOT made an administrator.",
+                    email);
+                continue;
+            }
+
+            var granted = await users.AddToRoleAsync(user, AppRoles.Admin);
+            if (granted.Succeeded)
+            {
                 logger.LogInformation("Granted Administrator to {Email}.", email);
+            }
+            else
+            {
+                logger.LogError("Bootstrap admin {Email} could not be made an administrator: {Errors}", email,
+                    string.Join("; ", granted.Errors.Select(e => e.Description)));
             }
         }
     }
