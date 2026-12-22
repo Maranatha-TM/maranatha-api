@@ -1,4 +1,7 @@
-using System.Text.Json;
+using System.Reflection;
+using Microsoft.AspNetCore.Http.Metadata;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Maranatha.Api.Tests;
 
@@ -35,34 +38,24 @@ public sealed class OpenApiContractTests : IClassFixture<MaranathaAppFactory>
     }
 
     [Fact]
-    public async Task Every_endpoint_says_what_it_returns()
+    public void Every_endpoint_says_what_it_returns()
     {
-        using var document = JsonDocument.Parse(await _app.CreateClient().GetStringAsync("/openapi/v1.json"));
-        var untyped = new List<string>();
-
-        foreach (var path in document.RootElement.GetProperty("paths").EnumerateObject())
-        {
-            foreach (var operation in path.Value.EnumerateObject())
-            {
-                var responses = operation.Value.GetProperty("responses").EnumerateObject().ToList();
-                var success = responses.Where(r => r.Name.StartsWith('2')).ToList();
-                var described = success.Count > 0 && success.All(r =>
-                    r.Name == "204"
-                    || (r.Value.TryGetProperty("content", out var content)
-                        && content.EnumerateObject().All(media =>
-                            !media.Name.Contains("json") || media.Value.TryGetProperty("schema", out _))
-                        && content.EnumerateObject().Any()));
-
-                if (!described)
-                {
-                    untyped.Add($"{operation.Name.ToUpperInvariant()} {path.Name}");
-                }
-            }
-        }
+        // Typed results (and .Produces) put their responses in the endpoint's metadata; an
+        // untyped IResult puts none, and the document then shows a bare 200 with no body.
+        var untyped = _app.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>() is not null
+                && e.Metadata.GetMetadata<MethodInfo>() is not null
+                && e.Metadata.GetMetadata<IExcludeFromDescriptionMetadata>() is not { ExcludeFromDescription: true })
+            .Where(e => !e.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>()
+                .Any(m => m.StatusCode is >= 200 and < 400))
+            .Select(e => $"{string.Join(",", e.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods)} {e.RoutePattern.RawText}")
+            .ToList();
 
         Assert.True(untyped.Count == 0,
-            "These endpoints don't document their success response; return TypedResults (or add "
-            + ".Produces<T>()) so the site's generated types know the shape:\n  " + string.Join("\n  ", untyped));
+            "These endpoints don't declare what they return; use TypedResults (Results<Ok<T>, NotFound> as the "
+            + "lambda's return type when there is more than one outcome), or .Produces(...) for a file or a "
+            + "redirect, so the site's generated types know the shape:\n  " + string.Join("\n  ", untyped));
     }
 
     [Fact]
