@@ -1,3 +1,4 @@
+using Maranatha.Api.Contracts;
 using Maranatha.Api.Setup;
 using Maranatha.Infrastructure;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -5,7 +6,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddMaranathaPersistence(builder.Configuration);
-builder.Services.AddOpenApi();
+builder.Services.AddMaranathaOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<MaranathaDbContext>();
 
 // Behind a reverse proxy on the same machine: trust only loopback, so a visitor can't
@@ -24,15 +25,14 @@ builder.Services.AddMaranathaCors(builder.Configuration);
 
 var app = builder.Build();
 
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-}
+// The contract with the site (openapi/v1.json) and its docs page; not on prod (Setup/OpenApiSetup.cs).
+app.MapMaranathaOpenApi();
 
 app.UseForwardedHeaders();
 app.UseCors(CorsSetup.PolicyName);
 
-app.MapGet("/", () => Results.Ok(new { service = "maranatha-api", status = "ok", health = "/health" }));
+app.MapGet("/", () => TypedResults.Ok(new ServiceInfo("maranatha-api", "ok", "/health")))
+    .WithSummary("What answers here, and where its health check is.");
 
 // Round-trips the database, so green means the API can actually serve.
 app.MapHealthChecks("/health");
