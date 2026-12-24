@@ -71,6 +71,7 @@ empty database, and `/health` must answer through it; a second launcher must reu
 
 ```
 ~/maranatha-api/
+  bin/maranatha-admin             administrator accounts in the live database (installed by every deploy)
   bin/ssh-deploy                  the deploy key's forced command (copy of deploy/plesk/ssh-deploy)
   <env>/
     api.env                       settings (0600): KEY=VALUE, "{base}" = this folder
@@ -81,6 +82,7 @@ empty database, and `/health` must answer through it; a second launcher must reu
     data/dp-keys/                 ASP.NET Data Protection keys: tokens and the saved Gmail password
     data/backups/                 database copies
     run/api.json, run/api.log     the running API (pid, port, release) and its output
+    run/admin-requests/           maranatha-admin's requests, picked up by the running API
 ~/api[-stage].maranathatm.ro/
   app.js, maranatha-env           the launcher and which environment it serves
   public/                         the document root, kept empty: nothing here is ever served as a file
@@ -102,6 +104,7 @@ SSH: port 65432, user `auqyygqq`. The shell is chrooted to the subscription and 
 | Roll back | `echo <older id> > /maranatha-api/prod/current`, then restart as above (`ls -t /maranatha-api/prod/releases`) |
 | Undo a migration | keep it stopped (below), put the `before-<migration>` copy from `data/backups` in place of `maranatha.db` (and delete `maranatha.db-wal`, `-shm`), roll back the release |
 | Check it | `curl https://api.maranathatm.ro/health` |
+| Add an administrator, or set an account's password (at once, no restart) | `echo 'parola' \| /maranatha-api/bin/maranatha-admin prod add marc@example.com Marc` (the password on stdin, never in the command line: other users of the server can see command lines). An existing account gets the new password; the site's password rule doesn't apply. List: `maranatha-admin prod list` |
 | Keep it stopped (work on the database) | `touch /maranatha-api/prod/maintenance`, then stop it as above: requests get 503 and nothing starts it until you `rm` the file |
 
 ## Setting it up from nothing

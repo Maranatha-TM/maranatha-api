@@ -6,13 +6,19 @@ using Maranatha.Infrastructure;
 using Maranatha.Infrastructure.Identity;
 using Microsoft.AspNetCore.HttpOverrides;
 
-var builder = WebApplication.CreateBuilder(args);
+// `Maranatha.Api admins …` manages administrator accounts from the server and exits (Setup/AdminCommand.cs).
+// Its words aren't configuration, so they are kept away from the builder.
+var builder = WebApplication.CreateBuilder(AdminCommand.Matches(args) ? [] : args);
 
 builder.Services.AddMaranathaPersistence(builder.Configuration);
 builder.Services.AddMaranathaDataProtection(builder.Configuration);
 builder.Services.AddMaranathaIdentity();
 builder.Services.AddMaranathaOpenApi();
 builder.Services.AddScoped<Invites>();
+
+// Administrator accounts from the server, through the running API (Setup/AdminRequests.cs).
+builder.Services.AddOptions<AdminRequestsOptions>().Bind(builder.Configuration.GetSection(AdminRequestsOptions.SectionName));
+builder.Services.AddHostedService<AdminRequestService>();
 
 // Enums travel as names ("Section"), both ways.
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
@@ -37,6 +43,13 @@ builder.Services.AddMaranathaCors(builder.Configuration);
 builder.Services.AddMaranathaRateLimiting(builder.Configuration);
 
 var app = builder.Build();
+
+if (AdminCommand.Matches(args))
+{
+    // The web host is built but never started: no port, no background services.
+    Environment.ExitCode = await AdminCommand.RunAsync(app.Services, args, Console.In, Console.Out);
+    return;
+}
 
 // The contract with the site (openapi/v1.json) and its docs page; not on prod (Setup/OpenApiSetup.cs).
 app.MapMaranathaOpenApi();

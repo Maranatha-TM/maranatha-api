@@ -59,7 +59,7 @@ jobs:
         run: |
           dotnet publish src/Maranatha.Api -c Release -r linux-x64 --self-contained -o out/app
           mkdir -p out/app/deploy
-          cp deploy/plesk/app.js deploy/plesk/deploy.sh out/app/deploy/
+          cp deploy/plesk/app.js deploy/plesk/deploy.sh deploy/plesk/maranatha-admin out/app/deploy/
 
       # The release started the way Plesk starts it: Node.js runs the launcher, the launcher
       # starts the API, the API migrates an empty database, and /health answers through it.

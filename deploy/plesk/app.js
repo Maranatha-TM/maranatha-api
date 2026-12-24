@@ -30,7 +30,10 @@ const MAINTENANCE = path.join(BASE, 'maintenance');
 const START_TIMEOUT_MS = 120_000; // a first start runs the migrations
 const LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 
+const ADMIN_REQUESTS = path.join(RUN, 'admin-requests');
+
 fs.mkdirSync(RUN, { recursive: true });
+fs.mkdirSync(ADMIN_REQUESTS, { recursive: true, mode: 0o700 });
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -146,6 +149,8 @@ async function start() {
       PATH: '/usr/local/bin:/usr/bin:/bin',
       HOME: process.env.HOME,
       ASPNETCORE_ENVIRONMENT: 'Production',
+      // maranatha-admin drops its requests here (src/Maranatha.Api/Setup/AdminRequests.cs).
+      AdminRequests__Path: ADMIN_REQUESTS,
       DOTNET_CLI_TELEMETRY_OPTOUT: '1',
       ...readEnvFile(path.join(BASE, 'api.env')),
       ASPNETCORE_URLS: `http://127.0.0.1:${port}`,
