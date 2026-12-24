@@ -46,6 +46,12 @@ and migrated on the first start. `GET /health` round-trips it. The API's docs ar
   `/auth/register` is replaced by `/auth/signup`; `/auth/forgotPassword` and `/auth/resetPassword`
   answer 404 until there is email: an administrator resets a forgotten password (a temporary one, or
   a new link).
+- **From the server** (anyone with SSH to the Plesk user, nobody else): `echo '<password>' | ssh plesk-maranatha
+  /maranatha-api/bin/maranatha-admin <prod|stage> add <email> [name]` creates the account or takes the
+  existing one, makes it an administrator and writes the password as given: the site's 6-character rule
+  doesn't apply, so someone keeps a short password they like. `… list` shows the administrators. It
+  applies at once (the running API does it: `Setup/AdminRequests.cs`) and ends the account's earlier
+  sessions and links.
 - **Administrator** is the built-in role: it can do everything, including managing accounts and
   roles. The first administrators come from `Bootstrap:Admins` in the server's `api.env`, and only
   while there is **no administrator at all**: created with that password if missing; an existing

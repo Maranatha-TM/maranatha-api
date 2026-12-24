@@ -35,6 +35,12 @@ previous="$(cat "$base/current" 2>/dev/null || true)"
 # The launcher ships with each release. Passenger reloads it on tmp/restart.txt.
 cp "$release/deploy/app.js" "$app_root/app.js.new"
 mv "$app_root/app.js.new" "$app_root/app.js"
+
+# So does the admin-accounts command.
+mkdir -p "$home/maranatha-api/bin"
+cp "$release/deploy/maranatha-admin" "$home/maranatha-api/bin/maranatha-admin.new"
+chmod 700 "$home/maranatha-api/bin/maranatha-admin.new"
+mv "$home/maranatha-api/bin/maranatha-admin.new" "$home/maranatha-api/bin/maranatha-admin"
 printf '%s\n' "$env_name" > "$app_root/maranatha-env"
 
 stop_api() {
